@@ -58,6 +58,17 @@
   .empty { color:var(--muted); text-align:center; padding:30px; }
   footer { color:var(--muted); font-size:12px; margin-top:24px; }
   @media (max-width:860px){ .grid{grid-template-columns:1fr;} .stats{grid-template-columns:1fr 1fr;} h1{font-size:32px;} }
+  @media (max-width:640px){
+    main { padding:18px; } header { padding:12px 18px; } .tag { display:none; }
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tr { position:relative; border-bottom:1px solid var(--line); padding:10px 0; }
+    td { border:none; padding:3px 0; }
+    td:first-child { display:none; }
+    td[data-label]::before { content:attr(data-label); display:inline-block; width:80px; font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); }
+    td.empty { padding:24px 0; }
+    td:last-child { position:absolute; top:6px; right:0; width:auto; }
+  }
 </style>
 </head>
 <body>
@@ -223,8 +234,8 @@ function render() {
     const stopLine = document.createElement('div'); stopLine.className = 'sub'; stopLine.style.margin = '2px 0 0';
     stopLine.textContent = x.t.stop === null ? 'no stop' : 'stop ' + money(x.t.stop);
     tradeCell.appendChild(stopLine);
-    cell(money(x.value), 'num');
-    cell(x.t.stop === null ? '?' : x.wrongSide ? '—' : money(x.risk), 'num');
+    cell(money(x.value), 'num').dataset.label = 'Value';
+    cell(x.t.stop === null ? '?' : x.wrongSide ? '—' : money(x.risk), 'num').dataset.label = 'Max loss';
     const res = cell('');
     const pill = document.createElement('span'); pill.className = 'pill ' + x.status; pill.textContent = x.status; res.appendChild(pill);
     const ul = document.createElement('ul'); ul.className = 'reasons';
@@ -247,7 +258,7 @@ function readRules() {
   const account = parseFloat($('r-account').value), maxTrade = parseFloat($('r-maxTrade').value);
   const maxPct = parseFloat($('r-maxPct').value), loss = parseFloat($('r-loss').value);
   if (!(account > 0) || !(maxTrade > 0) || !(loss > 0)) return 'Account size, max per trade and loss limit must be more than 0.';
-  if (!(maxPct > 0 && maxPct <= 100)) return 'Max % in one stock must be between 1 and 100.';
+  if (!(maxPct >= 1 && maxPct <= 100)) return 'Max % in one stock must be between 1 and 100.';
   state.rules = { account, maxTrade, maxPct, loss, banned: $('r-banned').value };
   return '';
 }
