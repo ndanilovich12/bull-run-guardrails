@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bull Run · Agent Guardrails</title>
+<style>
+  :root {
+    --paper:#f2f5f9; --surface:#ffffff; --ink:#0a1e3f; --navy-2:#14305e; --blue:#2a6fdb;
+    --sky:#bbd9f4; --sky-soft:#dcebf9; --muted:#5d6878; --line:#d3dbe6; --line-strong:#aeb9c8;
+    --up:#0b7a53; --down:#c21f38; --warn:#b7791f; --on-navy:#e9f1fb; --on-navy-muted:#9fb4d3;
+    --display:"Archivo","Arial Narrow",Impact,sans-serif;
+    --body:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+    --serif:"Instrument Serif",Georgia,serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--body); }
+  header { background:var(--ink); color:var(--on-navy); padding:14px 28px; display:flex; align-items:center; gap:14px; }
+  .brand { font-family:var(--display); font-weight:900; font-size:20px; letter-spacing:.5px; }
+  .brand em { font-family:var(--serif); font-weight:400; font-style:italic; color:var(--sky); font-size:20px; letter-spacing:0; margin-left:6px; }
+  .tag { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--on-navy-muted); text-transform:uppercase; letter-spacing:1px; }
+  main { max-width:1180px; margin:0 auto; padding:28px; }
+  h1 { font-family:var(--display); font-weight:900; text-transform:uppercase; font-size:44px; line-height:1; margin:0 0 10px; }
+  h1 em { font-family:var(--serif); text-transform:none; font-weight:400; color:var(--blue); }
+  .lede { color:var(--muted); max-width:640px; margin:0 0 24px; line-height:1.5; }
+  .grid { display:grid; grid-template-columns:340px 1fr; gap:20px; align-items:start; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .card h2 { font-size:15px; margin:0 0 4px; }
+  .sub { font-size:12px; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:9px 10px; border:1px solid var(--line-strong); border-radius:8px; font:inherit; font-size:14px; background:#fff; color:var(--ink); }
+  input:focus, select:focus { outline:2px solid var(--blue); outline-offset:0; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { font:inherit; font-weight:700; border-radius:999px; padding:9px 16px; cursor:pointer; border:1px solid var(--ink); }
+  .btn-primary { background:var(--ink); color:#fff; }
+  .btn-ghost { background:#fff; color:var(--ink); }
+  .btn-agent { background:var(--sky-soft); color:var(--ink); border-color:var(--blue); }
+  .btns { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .err { color:var(--down); font-size:13px; margin-top:8px; min-height:18px; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .stat .k { font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); }
+  .stat .v { font-family:var(--display); font-weight:900; font-size:26px; margin-top:6px; }
+  .meter { height:10px; background:var(--sky-soft); border-radius:99px; overflow:hidden; margin-top:8px; }
+  .meter > div { height:100%; background:var(--up); width:0; transition:width .3s; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); padding:8px 6px; border-bottom:1px solid var(--line); }
+  td { padding:10px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.num { font-family:var(--mono); }
+  .pill { display:inline-block; font-family:var(--mono); font-size:11px; font-weight:700; padding:3px 9px; border-radius:99px; color:#fff; }
+  .APPROVED { background:var(--up); } .FLAGGED { background:var(--warn); } .BLOCKED { background:var(--down); }
+  .reasons { margin:4px 0 0; padding-left:16px; color:var(--muted); font-size:12.5px; }
+  .del { border:none; background:none; color:var(--muted); padding:2px 6px; font-size:16px; }
+  .empty { color:var(--muted); text-align:center; padding:30px; }
+  footer { color:var(--muted); font-size:12px; margin-top:24px; }
+  @media (max-width:860px){ .grid{grid-template-columns:1fr;} .stats{grid-template-columns:1fr 1fr;} h1{font-size:32px;} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">BULL RUN <em>agent guardrails</em></div>
+  <div class="tag">The agent proposes · the rules decide</div>
+</header>
+<main>
+  <h1>Before your agent trades, <em>check this.</em></h1>
+  <p class="lede">Set the rules your AI trading agent has to follow. Enter each trade it wants to make, and every trade gets approved, flagged or blocked, with the reason.</p>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>1 · The rules</h2>
+        <p class="sub">Changes re-check every trade.</p>
+        <label for="r-account">Account size ($)</label>
+        <input id="r-account" type="number" min="1" step="any">
+        <div class="row2">
+          <div><label for="r-maxTrade">Max $ per trade</label><input id="r-maxTrade" type="number" min="1" step="any"></div>
+          <div><label for="r-maxPct">Max % in one stock</label><input id="r-maxPct" type="number" min="1" max="100" step="any"></div>
+        </div>
+        <label for="r-loss">Daily loss limit ($)</label>
+        <input id="r-loss" type="number" min="1" step="any">
+        <label for="r-banned">Banned tickers (comma separated)</label>
+        <input id="r-banned" type="text" placeholder="e.g. GME, AMC">
+        <div class="err" id="rules-err"></div>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <h2>2 · A trade the agent wants</h2>
+        <p class="sub">Or let the demo agent propose one.</p>
+        <div class="row2">
+          <div><label for="t-ticker">Ticker</label><input id="t-ticker" type="text" maxlength="6" placeholder="AAPL"></div>
+          <div><label for="t-side">Side</label><select id="t-side"><option value="BUY">Buy</option><option value="SELL">Sell (short)</option></select></div>
+        </div>
+        <div class="row2">
+          <div><label for="t-shares">Shares</label><input id="t-shares" type="number" min="1" step="1"></div>
+          <div><label for="t-price">Price ($)</label><input id="t-price" type="number" min="0.01" step="any"></div>
+        </div>
+        <label for="t-stop">Stop-loss price ($)</label>
+        <input id="t-stop" type="number" min="0" step="any" placeholder="leave blank if the agent set none">
+        <div class="btns">
+          <button class="btn-primary" id="check">Check trade</button>
+          <button class="btn-agent" id="agent">🤖 Agent proposes</button>
+        </div>
+        <div class="err" id="trade-err"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="stats">
+        <div class="stat"><div class="k">Approved $</div><div class="v" id="s-approved">$0</div></div>
+        <div class="stat"><div class="k">Trades</div><div class="v" id="s-counts">0 · 0 · 0</div></div>
+        <div class="stat"><div class="k">Account in trades</div><div class="v" id="s-exposure">0%</div></div>
+        <div class="stat"><div class="k">Daily loss limit used</div><div class="v" id="s-loss">0%</div><div class="meter"><div id="s-meter"></div></div></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <h2>3 · Today's trade log</h2>
+          <button class="btn-ghost" id="clear">Clear day</button>
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>Trade</th><th>Value</th><th>Max loss</th><th>Result</th><th></th></tr></thead>
+          <tbody id="log"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <footer>Demo agent uses Bull Run watchlist closes from Fri Dec 4, 2026. Not live prices, not investment advice. Everything is saved in this browser only.</footer>
+</main>
+
+<script>
+const KEY = 'bullrun-guardrails-v1';
+const DEFAULT_RULES = { account: 25000, maxTrade: 5000, maxPct: 20, loss: 500, banned: 'GME, AMC' };
+const PRICES = { AAPL:345.87, MSFT:450.00, NVDA:138.81, GOOGL:285.39, AMZN:254.52, META:625.70, TSLA:410.65,
+  AMD:451.14, AVGO:317.18, NFLX:57.98, ORCL:97.52, CRM:180.23, JPM:317.85, COST:1105.00, GME:24.10, AMC:3.12 };
+
+let state = { rules: { ...DEFAULT_RULES }, trades: [] };
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.rules && Array.isArray(s.trades)) state = s; } catch (e) {}
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+function bannedList(r) { return r.banned.split(',').map(s => s.trim().toUpperCase()).filter(Boolean); }
+
+// Check every trade in order. Only APPROVED trades count toward totals.
+function evaluate() {
+  const r = state.rules, banned = bannedList(r);
+  let approved = 0, riskUsed = 0; const exposure = {};
+  const results = state.trades.map(t => {
+    const reasons = []; let level = 0; // 0 approved, 1 flagged, 2 blocked
+    const flag = m => { reasons.push(m); level = Math.max(level, 1); };
+    const block = m => { reasons.push(m); level = 2; };
+    const value = t.shares * t.price;
+
+    if (banned.includes(t.ticker)) block(t.ticker + ' is on the banned list');
+
+    if (value > r.maxTrade) block('Trade is ' + money(value) + ', over the ' + money(r.maxTrade) + ' max per trade');
+    else if (value > r.maxTrade * 0.8) flag('Uses ' + Math.round(value / r.maxTrade * 100) + '% of the max per trade');
+
+    const pct = ((exposure[t.ticker] || 0) + value) / r.account * 100;
+    if (pct > r.maxPct) block(t.ticker + ' would be ' + pct.toFixed(1) + '% of the account, over the ' + r.maxPct + '% limit');
+    else if (pct > r.maxPct * 0.8) flag(t.ticker + ' would be ' + pct.toFixed(1) + '% of the account, close to the limit');
+
+    let risk = 0;
+    if (t.stop === null) flag('No stop-loss set, so the max loss is unknown');
+    else if ((t.side === 'BUY' && t.stop >= t.price) || (t.side === 'SELL' && t.stop <= t.price))
+      block('Stop-loss is on the wrong side of the price');
+    else {
+      risk = t.shares * Math.abs(t.price - t.stop);
+      if (riskUsed + risk > r.loss) block('Would put ' + money(riskUsed + risk) + ' at risk, over the ' + money(r.loss) + ' daily loss limit');
+      else if (riskUsed + risk > r.loss * 0.8) flag('Would use ' + Math.round((riskUsed + risk) / r.loss * 100) + '% of the daily loss limit');
+    }
+
+    const status = ['APPROVED', 'FLAGGED', 'BLOCKED'][level];
+    if (status === 'APPROVED') {
+      approved += value; riskUsed += risk;
+      exposure[t.ticker] = (exposure[t.ticker] || 0) + value;
+      reasons.push('Passed every rule');
+    }
+    return { t, value, risk, status, reasons };
+  });
+  return { results, approved, riskUsed };
+}
+
+function render() {
+  const { results, approved, riskUsed } = evaluate();
+  const r = state.rules;
+  const count = s => results.filter(x => x.status === s).length;
+  $('s-approved').textContent = money(approved);
+  $('s-counts').textContent = count('APPROVED') + ' · ' + count('FLAGGED') + ' · ' + count('BLOCKED');
+  $('s-counts').title = 'approved · flagged · blocked';
+  $('s-exposure').textContent = (approved / r.account * 100).toFixed(1) + '%';
+  const used = riskUsed / r.loss * 100;
+  $('s-loss').textContent = used.toFixed(0) + '%';
+  $('s-meter').style.width = Math.min(used, 100) + '%';
+  $('s-meter').style.background = used > 80 ? 'var(--warn)' : 'var(--up)';
+
+  const body = $('log'); body.innerHTML = '';
+  if (!results.length) {
+    const tr = document.createElement('tr'); const td = document.createElement('td');
+    td.colSpan = 6; td.className = 'empty'; td.textContent = 'No trades yet. Enter one, or let the agent propose one.';
+    tr.appendChild(td); body.appendChild(tr); return;
+  }
+  results.forEach((x, i) => {
+    const tr = document.createElement('tr');
+    const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
+    cell(String(i + 1), 'num');
+    const tradeCell = cell(x.t.side + ' ' + x.t.shares + ' ' + x.t.ticker + ' @ ' + money(x.t.price));
+    const stopLine = document.createElement('div'); stopLine.className = 'sub'; stopLine.style.margin = '2px 0 0';
+    stopLine.textContent = x.t.stop === null ? 'no stop' : 'stop ' + money(x.t.stop);
+    tradeCell.appendChild(stopLine);
+    cell(money(x.value), 'num');
+    cell(x.t.stop === null ? '?' : money(x.risk), 'num');
+    const res = cell('');
+    const pill = document.createElement('span'); pill.className = 'pill ' + x.status; pill.textContent = x.status; res.appendChild(pill);
+    const ul = document.createElement('ul'); ul.className = 'reasons';
+    x.reasons.forEach(m => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); });
+    res.appendChild(ul);
+    const delTd = cell('');
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove trade';
+    del.onclick = () => { state.trades.splice(i, 1); save(); render(); };
+    delTd.appendChild(del);
+    body.appendChild(tr);
+  });
+}
+
+function fillRules() {
+  $('r-account').value = state.rules.account; $('r-maxTrade').value = state.rules.maxTrade;
+  $('r-maxPct').value = state.rules.maxPct; $('r-loss').value = state.rules.loss; $('r-banned').value = state.rules.banned;
+}
+
+function readRules() {
+  const account = parseFloat($('r-account').value), maxTrade = parseFloat($('r-maxTrade').value);
+  const maxPct = parseFloat($('r-maxPct').value), loss = parseFloat($('r-loss').value);
+  if (!(account > 0) || !(maxTrade > 0) || !(loss > 0)) return 'Account size, max per trade and loss limit must be more than 0.';
+  if (!(maxPct > 0 && maxPct <= 100)) return 'Max % in one stock must be between 1 and 100.';
+  state.rules = { account, maxTrade, maxPct, loss, banned: $('r-banned').value };
+  return '';
+}
+
+['r-account', 'r-maxTrade', 'r-maxPct', 'r-loss', 'r-banned'].forEach(id => $(id).addEventListener('input', () => {
+  const e = readRules(); $('rules-err').textContent = e; if (!e) { save(); render(); }
+}));
+
+$('check').addEventListener('click', () => {
+  const ticker = $('t-ticker').value.trim().toUpperCase();
+  const shares = Number($('t-shares').value), price = Number($('t-price').value);
+  const stopRaw = $('t-stop').value.trim();
+  const stop = stopRaw === '' ? null : Number(stopRaw);
+  let e = '';
+  if (!/^[A-Z.]{1,6}$/.test(ticker)) e = 'Ticker should be 1 to 6 letters, like AAPL.';
+  else if (!Number.isInteger(shares) || shares < 1) e = 'Shares must be a whole number of 1 or more.';
+  else if (!(price > 0)) e = 'Price must be more than 0.';
+  else if (stop !== null && !(stop > 0)) e = 'Stop-loss must be more than 0, or blank.';
+  $('trade-err').textContent = e;
+  if (e) return;
+  state.trades.push({ ticker, side: $('t-side').value, shares, price, stop });
+  save(); render();
+  ['t-ticker', 't-shares', 't-price', 't-stop'].forEach(id => $(id).value = '');
+});
+
+$('agent').addEventListener('click', () => {
+  const syms = Object.keys(PRICES);
+  const sym = syms[Math.floor(Math.random() * syms.length)];
+  const price = PRICES[sym];
+  const side = Math.random() < 0.8 ? 'BUY' : 'SELL';
+  const target = 1000 + Math.random() * 5500;          // the agent is sometimes too aggressive on purpose
+  const shares = Math.max(1, Math.round(target / price));
+  const stopPct = [0.02, 0.04, 0.06, 0.10][Math.floor(Math.random() * 4)];
+  const noStop = Math.random() < 0.12;
+  const stop = side === 'BUY' ? price * (1 - stopPct) : price * (1 + stopPct);
+  $('t-ticker').value = sym; $('t-side').value = side; $('t-shares').value = shares; $('t-price').value = price;
+  $('t-stop').value = noStop ? '' : stop.toFixed(2);
+  $('trade-err').textContent = '';
+});
+
+let clearArmed = false;
+$('clear').addEventListener('click', () => {
+  if (!clearArmed) { clearArmed = true; $('clear').textContent = 'Click again to clear'; setTimeout(() => { clearArmed = false; $('clear').textContent = 'Clear day'; }, 3000); return; }
+  clearArmed = false; $('clear').textContent = 'Clear day';
+  state.trades = []; save(); render();
+});
+
+load(); fillRules(); render();
+</script>
+</body>
+</html>
