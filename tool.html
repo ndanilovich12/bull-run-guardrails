@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Bull Run · Agent Guardrails</title>
 <style>
   :root {
@@ -150,8 +151,23 @@ const PRICES = { AAPL:345.87, MSFT:450.00, NVDA:138.81, GOOGL:285.39, AMZN:254.5
 
 let state = { rules: { ...DEFAULT_RULES }, trades: [] };
 
+const pos = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
+function validRules(r) {
+  return r && pos(r.account) && pos(r.maxTrade) && pos(r.loss) && pos(r.maxPct) && r.maxPct >= 1 && r.maxPct <= 100 && typeof r.banned === 'string';
+}
+function validTrade(t) {
+  return t && typeof t.ticker === 'string' && /^[A-Z][A-Z.]{0,5}$/.test(t.ticker) && (t.side === 'BUY' || t.side === 'SELL') &&
+    Number.isInteger(t.shares) && t.shares >= 1 && pos(t.price) && (t.stop === null || pos(t.stop));
+}
+// Check saved data on load: bad rules go back to the defaults, bad trades are dropped.
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.rules && Array.isArray(s.trades)) state = s; } catch (e) {}
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!s || typeof s !== 'object') return;
+  state = {
+    rules: validRules(s.rules) ? s.rules : { ...DEFAULT_RULES },
+    trades: Array.isArray(s.trades) ? s.trades.filter(validTrade).slice(0, 500) : []
+  };
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
@@ -169,6 +185,10 @@ function evaluate() {
     const flag = m => flags.push(m);
     const block = m => blocks.push(m);
     const value = t.shares * t.price;
+    // Fail closed: anything that isn't a clean trade is blocked, never approved.
+    if (!validTrade(t) || !Number.isFinite(value)) {
+      return { t, value: 0, risk: 0, status: 'BLOCKED', reasons: ['Trade data is missing or invalid'], wrongSide: false, bad: true };
+    }
 
     if (banned.includes(t.ticker)) block(t.ticker + ' is on the banned list');
 
