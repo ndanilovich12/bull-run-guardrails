@@ -42,6 +42,9 @@
   .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px; }
   .stat .k { font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); }
   .stat .v { font-family:var(--display); font-weight:900; font-size:26px; margin-top:6px; }
+  .counts { margin-top:6px; font-size:13px; line-height:1.55; }
+  .counts b { display:inline-block; min-width:22px; font-family:var(--display); font-size:16px; }
+  .counts b.APPROVED { color:var(--up); background:none; } .counts b.FLAGGED { color:var(--warn); background:none; } .counts b.BLOCKED { color:var(--down); background:none; }
   .meter { height:10px; background:var(--sky-soft); border-radius:99px; overflow:hidden; margin-top:8px; }
   .meter > div { height:100%; background:var(--up); width:0; transition:width .3s; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -88,7 +91,7 @@
         <h2>2 · A trade the agent wants</h2>
         <p class="sub">Or let the demo agent propose one.</p>
         <div class="row2">
-          <div><label for="t-ticker">Ticker</label><input id="t-ticker" type="text" maxlength="6" placeholder="AAPL"></div>
+          <div><label for="t-ticker">Ticker</label><input id="t-ticker" type="text" placeholder="AAPL" autocomplete="off"></div>
           <div><label for="t-side">Side</label><select id="t-side"><option value="BUY">Buy</option><option value="SELL">Sell (short)</option></select></div>
         </div>
         <div class="row2">
@@ -108,7 +111,7 @@
     <div>
       <div class="stats">
         <div class="stat"><div class="k">Approved $</div><div class="v" id="s-approved">$0</div></div>
-        <div class="stat"><div class="k">Trades</div><div class="v" id="s-counts">0 · 0 · 0</div></div>
+        <div class="stat"><div class="k">Trades</div><div class="counts" id="s-counts"></div></div>
         <div class="stat"><div class="k">Account in trades</div><div class="v" id="s-exposure">0%</div></div>
         <div class="stat"><div class="k">Daily loss limit used</div><div class="v" id="s-loss">0%</div><div class="meter"><div id="s-meter"></div></div></div>
       </div>
@@ -142,7 +145,7 @@ function load() {
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
 const $ = id => document.getElementById(id);
-const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function bannedList(r) { return r.banned.split(',').map(s => s.trim().toUpperCase()).filter(Boolean); }
 
@@ -151,9 +154,9 @@ function evaluate() {
   const r = state.rules, banned = bannedList(r);
   let approved = 0, riskUsed = 0; const exposure = {};
   const results = state.trades.map(t => {
-    const reasons = []; let level = 0; // 0 approved, 1 flagged, 2 blocked
-    const flag = m => { reasons.push(m); level = Math.max(level, 1); };
-    const block = m => { reasons.push(m); level = 2; };
+    const flags = [], blocks = [];
+    const flag = m => flags.push(m);
+    const block = m => blocks.push(m);
     const value = t.shares * t.price;
 
     if (banned.includes(t.ticker)) block(t.ticker + ' is on the banned list');
@@ -175,13 +178,16 @@ function evaluate() {
       else if (riskUsed + risk > r.loss * 0.8) flag('Would use ' + Math.round((riskUsed + risk) / r.loss * 100) + '% of the daily loss limit');
     }
 
-    const status = ['APPROVED', 'FLAGGED', 'BLOCKED'][level];
-    if (status === 'APPROVED') {
+    let status, reasons;
+    if (blocks.length) { status = 'BLOCKED'; reasons = blocks; }
+    else if (flags.length) { status = 'FLAGGED'; reasons = flags; }
+    else {
+      status = 'APPROVED'; reasons = ['Passed every rule'];
       approved += value; riskUsed += risk;
       exposure[t.ticker] = (exposure[t.ticker] || 0) + value;
-      reasons.push('Passed every rule');
     }
-    return { t, value, risk, status, reasons };
+    const wrongSide = blocks.some(m => m.startsWith('Stop-loss is on the wrong side'));
+    return { t, value, risk, status, reasons, wrongSide };
   });
   return { results, approved, riskUsed };
 }
@@ -191,8 +197,12 @@ function render() {
   const r = state.rules;
   const count = s => results.filter(x => x.status === s).length;
   $('s-approved').textContent = money(approved);
-  $('s-counts').textContent = count('APPROVED') + ' · ' + count('FLAGGED') + ' · ' + count('BLOCKED');
-  $('s-counts').title = 'approved · flagged · blocked';
+  const c = $('s-counts'); c.innerHTML = '';
+  [['APPROVED', 'approved'], ['FLAGGED', 'flagged'], ['BLOCKED', 'blocked']].forEach(([s, word]) => {
+    const line = document.createElement('div');
+    const n = document.createElement('b'); n.textContent = count(s); n.className = 'cnt ' + s;
+    line.appendChild(n); line.appendChild(document.createTextNode(' ' + word)); c.appendChild(line);
+  });
   $('s-exposure').textContent = (approved / r.account * 100).toFixed(1) + '%';
   const used = riskUsed / r.loss * 100;
   $('s-loss').textContent = used.toFixed(0) + '%';
@@ -214,7 +224,7 @@ function render() {
     stopLine.textContent = x.t.stop === null ? 'no stop' : 'stop ' + money(x.t.stop);
     tradeCell.appendChild(stopLine);
     cell(money(x.value), 'num');
-    cell(x.t.stop === null ? '?' : money(x.risk), 'num');
+    cell(x.t.stop === null ? '?' : x.wrongSide ? '—' : money(x.risk), 'num');
     const res = cell('');
     const pill = document.createElement('span'); pill.className = 'pill ' + x.status; pill.textContent = x.status; res.appendChild(pill);
     const ul = document.createElement('ul'); ul.className = 'reasons';
@@ -252,7 +262,7 @@ $('check').addEventListener('click', () => {
   const stopRaw = $('t-stop').value.trim();
   const stop = stopRaw === '' ? null : Number(stopRaw);
   let e = '';
-  if (!/^[A-Z.]{1,6}$/.test(ticker)) e = 'Ticker should be 1 to 6 letters, like AAPL.';
+  if (!/^[A-Z][A-Z.]{0,5}$/.test(ticker)) e = 'Ticker should be 1 to 6 letters, like AAPL or BRK.B.';
   else if (!Number.isInteger(shares) || shares < 1) e = 'Shares must be a whole number of 1 or more.';
   else if (!(price > 0)) e = 'Price must be more than 0.';
   else if (stop !== null && !(stop > 0)) e = 'Stop-loss must be more than 0, or blank.';
