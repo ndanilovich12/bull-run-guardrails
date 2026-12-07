@@ -57,6 +57,22 @@
   .reasons { margin:4px 0 0; padding-left:16px; color:var(--muted); font-size:12.5px; }
   .del { border:none; background:none; color:var(--muted); padding:2px 6px; font-size:16px; }
   .empty { color:var(--muted); text-align:center; padding:30px; }
+  .tape { background:var(--navy-2); color:var(--on-navy); font-family:var(--mono); font-size:12px; overflow:hidden; white-space:nowrap; border-top:1px solid #1f3d70; }
+  .tape-inner { display:inline-block; padding:7px 0; animation:tape 40s linear infinite; }
+  .tape span { margin:0 18px; } .tape b { color:#fff; margin-right:6px; }
+  @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  .latest { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; margin:0 0 14px; font-size:14px; border:1px solid var(--line); background:var(--paper); }
+  .latest.APPROVED { border-color:var(--up); background:#e8f5ef; } .latest.FLAGGED { border-color:var(--warn); background:#fdf3e1; } .latest.BLOCKED { border-color:var(--down); background:#fbe9ec; }
+  .latest .pill { flex:none; }
+  tr.new { animation:slidein .45s ease-out; }
+  @keyframes slidein { from { opacity:0; transform:translateY(-6px); background:var(--sky-soft); } to { opacity:1; transform:none; } }
+  .review { margin-top:6px; font-size:12px; padding:5px 11px; background:#fff; color:var(--ink); border-color:var(--warn); }
+  .undo { border:none; background:none; color:var(--blue); font-size:12px; padding:2px 0; text-decoration:underline; font-weight:400; }
+  .byyou { font-family:var(--mono); font-size:10.5px; color:var(--up); margin-left:6px; }
+  .btn-run { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button:hover:not(:disabled) { filter:brightness(1.08); }
+  @media (prefers-reduced-motion: reduce) { .tape-inner, tr.new { animation:none; } }
   footer { color:var(--muted); font-size:12px; margin-top:24px; }
   @media (max-width:860px){ .grid{grid-template-columns:1fr;} .stats{grid-template-columns:1fr 1fr;} h1{font-size:32px;} }
   @media (max-width:640px){
@@ -77,6 +93,7 @@
   <div class="brand">BULL RUN <em>agent guardrails</em></div>
   <div class="tag">The agent proposes · the rules decide</div>
 </header>
+<div class="tape" aria-hidden="true"><div class="tape-inner" id="tape"></div></div>
 <main>
   <h1>Before your agent trades, <em>check this.</em></h1>
   <p class="lede">Set the rules your AI trading agent has to follow. Enter each trade it wants to make, and every trade gets approved, flagged or blocked, with the reason.</p>
@@ -101,7 +118,7 @@
 
       <div class="card" style="margin-top:20px">
         <h2>2 · A trade the agent wants</h2>
-        <p class="sub">Or let the demo agent propose one.</p>
+        <p class="sub">Type one in, have the agent propose one, or let it run on its own.</p>
         <div class="row2">
           <div><label for="t-ticker">Ticker</label><input id="t-ticker" type="text" placeholder="AAPL" autocomplete="off"></div>
           <div><label for="t-side">Side</label><select id="t-side"><option value="BUY">Buy</option><option value="SELL">Sell (short)</option></select></div>
@@ -115,6 +132,7 @@
         <div class="btns">
           <button class="btn-primary" id="check">Check trade</button>
           <button class="btn-agent" id="agent">🤖 Agent proposes</button>
+          <button class="btn-run" id="run">▶ Let the agent run (5 trades)</button>
         </div>
         <div class="err" id="trade-err"></div>
       </div>
@@ -133,6 +151,7 @@
           <h2>3 · Today's trade log</h2>
           <button class="btn-ghost" id="clear">Clear day</button>
         </div>
+        <div class="latest" id="latest" hidden></div>
         <table>
           <thead><tr><th>#</th><th>Trade</th><th>Value</th><th>Max loss</th><th>Result</th><th></th></tr></thead>
           <tbody id="log"></tbody>
@@ -157,7 +176,8 @@ function validRules(r) {
 }
 function validTrade(t) {
   return t && typeof t.ticker === 'string' && /^[A-Z][A-Z.]{0,5}$/.test(t.ticker) && (t.side === 'BUY' || t.side === 'SELL') &&
-    Number.isInteger(t.shares) && t.shares >= 1 && pos(t.price) && (t.stop === null || pos(t.stop));
+    Number.isInteger(t.shares) && t.shares >= 1 && pos(t.price) && (t.stop === null || pos(t.stop)) &&
+    (t.override === undefined || typeof t.override === 'boolean');
 }
 // Check saved data on load: bad rules go back to the defaults, bad trades are dropped.
 function load() {
@@ -211,20 +231,34 @@ function evaluate() {
 
     let status, reasons;
     if (blocks.length) { status = 'BLOCKED'; reasons = blocks; }
-    else if (flags.length) { status = 'FLAGGED'; reasons = flags; }
+    else if (flags.length && !(t.override && t.stop !== null)) { status = 'FLAGGED'; reasons = flags; }
     else {
-      status = 'APPROVED'; reasons = ['Passed every rule'];
+      status = 'APPROVED';
+      reasons = flags.length ? ['You reviewed it and approved it'].concat(flags.map(f => 'Was flagged: ' + f)) : ['Passed every rule'];
       approved += value; riskUsed += risk;
       exposure[t.ticker] = (exposure[t.ticker] || 0) + value;
     }
+    const byYou = status === 'APPROVED' && flags.length > 0;
     const wrongSide = blocks.some(m => m.startsWith('Stop-loss is on the wrong side'));
-    return { t, value, risk, status, reasons, wrongSide };
+    return { t, value, risk, status, reasons, wrongSide, byYou };
   });
   return { results, approved, riskUsed };
 }
 
+let newRow = -1;
+function showLatest(results) {
+  const box = $('latest'), x = results[results.length - 1];
+  if (!x) { box.hidden = true; return; }
+  box.hidden = false; box.className = 'latest ' + x.status; box.innerHTML = '';
+  const pill = document.createElement('span'); pill.className = 'pill ' + x.status; pill.textContent = x.status;
+  const txt = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = 'Trade #' + results.length + ': ' + x.t.side + ' ' + x.t.shares + ' ' + x.t.ticker + '. ';
+  txt.appendChild(b); txt.appendChild(document.createTextNode(x.reasons[0]));
+  box.appendChild(pill); box.appendChild(txt);
+}
 function render() {
   const { results, approved, riskUsed } = evaluate();
+  showLatest(results);
   const r = state.rules;
   const count = s => results.filter(x => x.status === s).length;
   $('s-approved').textContent = money(approved);
@@ -238,7 +272,7 @@ function render() {
   const used = riskUsed / r.loss * 100;
   $('s-loss').textContent = used.toFixed(0) + '%';
   $('s-meter').style.width = Math.min(used, 100) + '%';
-  $('s-meter').style.background = used > 80 ? 'var(--warn)' : 'var(--up)';
+  $('s-meter').style.background = used > 95 ? 'var(--down)' : used > 80 ? 'var(--warn)' : 'var(--up)';
 
   const body = $('log'); body.innerHTML = '';
   if (!results.length) {
@@ -248,6 +282,7 @@ function render() {
   }
   results.forEach((x, i) => {
     const tr = document.createElement('tr');
+    if (i === newRow) tr.className = 'new';
     const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; };
     cell(String(i + 1), 'num');
     const tradeCell = cell(x.t.side + ' ' + x.t.shares + ' ' + x.t.ticker + ' @ ' + money(x.t.price));
@@ -258,9 +293,24 @@ function render() {
     cell(x.t.stop === null ? '?' : x.wrongSide ? '—' : money(x.risk), 'num').dataset.label = 'Max loss';
     const res = cell('');
     const pill = document.createElement('span'); pill.className = 'pill ' + x.status; pill.textContent = x.status; res.appendChild(pill);
+    if (x.byYou) { const tag = document.createElement('span'); tag.className = 'byyou'; tag.textContent = 'by you'; res.appendChild(tag); }
     const ul = document.createElement('ul'); ul.className = 'reasons';
     x.reasons.forEach(m => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); });
     res.appendChild(ul);
+    if (x.status === 'FLAGGED' && x.t.stop !== null) {
+      const b = document.createElement('button'); b.className = 'review'; b.textContent = '✓ Approve anyway';
+      b.title = 'You looked at it and want it to go through';
+      b.onclick = () => { state.trades[i].override = true; save(); render(); };
+      res.appendChild(b);
+    } else if (x.status === 'FLAGGED') {
+      const note = document.createElement('div'); note.className = 'sub'; note.style.margin = '4px 0 0';
+      note.textContent = 'Can\'t approve without a stop-loss.'; res.appendChild(note);
+    }
+    if (x.byYou) {
+      const u = document.createElement('button'); u.className = 'undo'; u.textContent = 'Undo approval';
+      u.onclick = () => { delete state.trades[i].override; save(); render(); };
+      u.style.display = 'block'; res.appendChild(u);
+    }
     const delTd = cell('');
     const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove trade';
     del.onclick = () => { state.trades.splice(i, 1); save(); render(); };
@@ -299,12 +349,15 @@ $('check').addEventListener('click', () => {
   else if (stop !== null && !(stop > 0)) e = 'Stop-loss must be more than 0, or blank.';
   $('trade-err').textContent = e;
   if (e) return;
-  state.trades.push({ ticker, side: $('t-side').value, shares, price, stop });
-  save(); render();
+  addTrade({ ticker, side: $('t-side').value, shares, price, stop });
   ['t-ticker', 't-shares', 't-price', 't-stop'].forEach(id => $(id).value = '');
 });
 
-$('agent').addEventListener('click', () => {
+function addTrade(t) {
+  if (state.trades.length >= 500) { $('trade-err').textContent = 'That\'s 500 trades. Clear the day to keep going.'; return; }
+  state.trades.push(t); newRow = state.trades.length - 1; save(); render(); newRow = -1;
+}
+function propose() {
   const syms = Object.keys(PRICES);
   const sym = syms[Math.floor(Math.random() * syms.length)];
   const price = PRICES[sym];
@@ -314,9 +367,25 @@ $('agent').addEventListener('click', () => {
   const stopPct = [0.02, 0.04, 0.06, 0.10][Math.floor(Math.random() * 4)];
   const noStop = Math.random() < 0.12;
   const stop = side === 'BUY' ? price * (1 - stopPct) : price * (1 + stopPct);
-  $('t-ticker').value = sym; $('t-side').value = side; $('t-shares').value = shares; $('t-price').value = price;
-  $('t-stop').value = noStop ? '' : stop.toFixed(2);
+  return { ticker: sym, side, shares, price, stop: noStop ? null : Math.round(stop * 100) / 100 };
+}
+$('agent').addEventListener('click', () => {
+  const t = propose();
+  $('t-ticker').value = t.ticker; $('t-side').value = t.side; $('t-shares').value = t.shares; $('t-price').value = t.price.toFixed(2);
+  $('t-stop').value = t.stop === null ? '' : t.stop.toFixed(2);
   $('trade-err').textContent = '';
+});
+let running = false;
+$('run').addEventListener('click', async () => {
+  if (running) return;
+  running = true; ['run', 'agent', 'check', 'clear'].forEach(id => $(id).disabled = true);
+  for (let n = 1; n <= 5; n++) {
+    $('run').textContent = 'Agent trading… ' + n + '/5';
+    addTrade(propose());
+    await new Promise(res => setTimeout(res, 800));
+  }
+  running = false; $('run').textContent = '▶ Let the agent run (5 trades)';
+  ['run', 'agent', 'check', 'clear'].forEach(id => $(id).disabled = false);
 });
 
 let clearArmed = false;
@@ -326,6 +395,15 @@ $('clear').addEventListener('click', () => {
   state.trades = []; save(); render();
 });
 
+(function fillTape() {
+  const items = Object.keys(PRICES).filter(k => k !== 'GME' && k !== 'AMC');
+  const frag = document.createDocumentFragment();
+  for (let k = 0; k < 2; k++) items.forEach(sym => {
+    const sp = document.createElement('span'); const b = document.createElement('b'); b.textContent = sym;
+    sp.appendChild(b); sp.appendChild(document.createTextNode('$' + PRICES[sym].toFixed(2))); frag.appendChild(sp);
+  });
+  $('tape').appendChild(frag);
+})();
 load(); fillRules(); render();
 </script>
 </body>

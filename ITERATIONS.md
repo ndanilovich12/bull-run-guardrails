@@ -51,3 +51,22 @@ Review this as a security tester would. Where could this leak data or be abused?
 
 ## Prompt 5 (v4)
 Fix the fails-open bug first. Any trade with a missing or bad number, or a side that isn't BUY or SELL, should be BLOCKED, never approved. Check the saved data when the page loads: if the rules are bad, go back to the default rules; drop any saved trade that isn't valid. Also add a content security policy so the page can't load or send anything over the internet. Don't change anything else.
+
+### Testing v4
+Bad data is now BLOCKED, the network test request was refused, and every earlier test still passes.
+
+## Prompt 6 (v5) - my own words
+"make the tool look and work a little better maybe add something"
+
+What got added:
+- **Approve anyway** button on yellow (FLAGGED) trades so a person can review and approve them, shown as "APPROVED by you" with an Undo. This fixes review item L1 (flagged trades could never count). Trades with no stop-loss can't be approved, because their max loss is unknown.
+- **Let the agent run (5 trades)**: the demo agent proposes and submits 5 trades in a row so you can watch them get checked live. The buttons lock while it runs.
+- **Look**: a scrolling price ticker under the header (same idea as the Bull Run site), a banner showing the latest decision, new trades slide in, and the loss meter turns red past 95%.
+
+### Testing v5
+- Approve anyway: the AMD trade went from FLAGGED to APPROVED by you, and approved $ went from $0 to $4,511.40. It stayed approved after a refresh, and Undo put it back.
+- A human approval can't beat a hard rule. After I approved a trade and then lowered the max per trade to $1,000, it showed BLOCKED.
+- Tampered "override" values in saved data get dropped.
+- The agent run added 5 trades with the buttons locked, then unlocked them.
+- All v1 to v4 tests still pass with no errors.
+- Small bug found: extra blank gap above "Undo approval". Fixed.

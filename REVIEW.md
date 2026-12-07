@@ -12,9 +12,10 @@ Prompt used: "Review this as a security tester would. Where could this leak data
 | S5 | Cross-site scripting: tried HTML/script as a ticker, in the banned list, and in tampered saved data. It always showed as plain text and never ran. | - | Passed (all text is set with textContent) |
 | S6 | Outside connections: no internet calls, no outside scripts or packages (so no fake "slopsquatted" packages), no API keys or passwords in the code. v4 added a Content Security Policy, and a test fetch to example.com was refused. | - | Passed |
 | S7 | No login. Fine for a one-person tool on your own computer, but nothing proves who set the rules. | Low | Accepted (login is out of scope for this lab) |
+| S8 | v5's "Approve anyway" button is meant for a person, but an AI agent driving the browser could click it too. That's the same problem as S3. | Medium (design) | Same fix as S3: needs a server and a login |
 
 ## Logic
-- L1. FLAGGED trades never count toward the totals, and there's no button to approve one. A person who approves a flagged trade in real life would make the totals wrong.
+- L1. FLAGGED trades never counted toward the totals and couldn't be approved. **Fixed in v5:** an "Approve anyway" button lets a person approve one. Hard rules still win over a human approval.
 - L2. The "80% = FLAGGED" warning line was the model's own choice. I never asked for it.
 - L3. "Sell" is treated only as a short sell. Selling shares you already own (closing a position) is checked like a new short, so it needs a stop above the price.
 - L4. Long and short trades in the same ticker add together instead of cancelling out.
